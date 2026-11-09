@@ -39,37 +39,6 @@ const DefaultOptions = {
  * @class
  */
 class Agenda extends events_1.EventEmitter {
-    /**
-     * @param {Object} config - Agenda Config
-     * @param {Function} cb - Callback after Agenda has started and connected to mongo
-     */
-    constructor(config = DefaultOptions, cb) {
-        super();
-        this.definitions = {};
-        this.attrs = {
-            name: config.name || '',
-            processEvery: (0, processEvery_1.calculateProcessEvery)(config.processEvery) || DefaultOptions.processEvery,
-            defaultConcurrency: config.defaultConcurrency || DefaultOptions.defaultConcurrency,
-            maxConcurrency: config.maxConcurrency || DefaultOptions.maxConcurrency,
-            defaultLockLimit: config.defaultLockLimit || DefaultOptions.defaultLockLimit,
-            lockLimit: config.lockLimit || DefaultOptions.lockLimit,
-            defaultLockLifetime: config.defaultLockLifetime || DefaultOptions.defaultLockLifetime,
-            sort: config.sort || DefaultOptions.sort,
-            fifoMode: config.fifoMode || DefaultOptions.fifoMode
-        };
-        this.forkedWorker = config.forkedWorker;
-        this.forkHelper = config.forkHelper;
-        this.ready = new Promise(resolve => {
-            this.once('ready', resolve);
-        });
-        if (this.hasDatabaseConfig(config)) {
-            this.db = new JobDbRepository_1.JobDbRepository(this, config);
-            this.db.connect();
-        }
-        if (cb) {
-            this.ready.then(() => cb());
-        }
-    }
     on(event, listener) {
         if (this.forkedWorker && event !== 'ready') {
             const warning = new Error(`calling on(${event}) during a forkedWorker has no effect!`);
@@ -94,6 +63,37 @@ class Agenda extends events_1.EventEmitter {
             throw new Error('agenda not running!');
         }
         return this.jobProcessor.getStatus(fullDetails);
+    }
+    /**
+     * @param {Object} config - Agenda Config
+     * @param {Function} cb - Callback after Agenda has started and connected to mongo
+     */
+    constructor(config = DefaultOptions, cb) {
+        super();
+        this.definitions = {};
+        this.attrs = {
+            name: config.name || '',
+            processEvery: (0, processEvery_1.calculateProcessEvery)(config.processEvery) || DefaultOptions.processEvery,
+            defaultConcurrency: config.defaultConcurrency || DefaultOptions.defaultConcurrency,
+            maxConcurrency: config.maxConcurrency || DefaultOptions.maxConcurrency,
+            defaultLockLimit: config.defaultLockLimit || DefaultOptions.defaultLockLimit,
+            lockLimit: config.lockLimit || DefaultOptions.lockLimit,
+            defaultLockLifetime: config.defaultLockLifetime || DefaultOptions.defaultLockLifetime, // 10 minute default lockLifetime
+            sort: config.sort || DefaultOptions.sort,
+            fifoMode: config.fifoMode || DefaultOptions.fifoMode
+        };
+        this.forkedWorker = config.forkedWorker;
+        this.forkHelper = config.forkHelper;
+        this.ready = new Promise(resolve => {
+            this.once('ready', resolve);
+        });
+        if (this.hasDatabaseConfig(config)) {
+            this.db = new JobDbRepository_1.JobDbRepository(this, config);
+            this.db.connect();
+        }
+        if (cb) {
+            this.ready.then(() => cb());
+        }
     }
     /**
      * Connect to the spec'd MongoDB server and database.

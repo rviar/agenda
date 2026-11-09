@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getCallerFilePath = void 0;
+exports.getCallerFilePath = getCallerFilePath;
 function getCallerFilePath(position = 2) {
     if (position >= Error.stackTraceLimit) {
         throw new TypeError(`getCallerFile(position) requires position be less then Error.stackTraceLimit but position was: \`${position}\` and Error.stackTraceLimit was: \`${Error.stackTraceLimit}\``);
@@ -18,5 +18,4 @@ function getCallerFilePath(position = 2) {
     }
     return undefined;
 }
-exports.getCallerFilePath = getCallerFilePath;
 //# sourceMappingURL=stack.js.map

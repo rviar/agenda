@@ -12,20 +12,6 @@ const log = debug('agenda:job');
  * @class
  */
 class Job {
-    constructor(agenda, args, byJobProcessor = false) {
-        var _a;
-        this.agenda = agenda;
-        this.byJobProcessor = byJobProcessor;
-        // Set attrs to args
-        this.attrs = {
-            ...args,
-            // Set defaults if undefined
-            priority: (0, priority_1.parsePriority)(args.priority),
-            nextRunAt: args.nextRunAt === undefined ? new Date() : args.nextRunAt,
-            disabled: (_a = args === null || args === void 0 ? void 0 : args.disabled) !== null && _a !== void 0 ? _a : false,
-            type: args.type
-        };
-    }
     getCanceledMessage() {
         var _a;
         return typeof this.canceled === 'object'
@@ -43,6 +29,20 @@ class Job {
                 console.log('cannot send cancel to child');
             }
         }
+    }
+    constructor(agenda, args, byJobProcessor = false) {
+        var _a;
+        this.agenda = agenda;
+        this.byJobProcessor = byJobProcessor;
+        // Set attrs to args
+        this.attrs = {
+            ...args,
+            // Set defaults if undefined
+            priority: (0, priority_1.parsePriority)(args.priority),
+            nextRunAt: args.nextRunAt === undefined ? new Date() : args.nextRunAt,
+            disabled: (_a = args === null || args === void 0 ? void 0 : args.disabled) !== null && _a !== void 0 ? _a : false,
+            type: args.type
+        };
     }
     /**
      * Given a job, turn it into an JobParameters object

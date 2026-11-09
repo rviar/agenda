@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.computeFromRepeatAt = exports.computeFromInterval = exports.isValidHumanInterval = void 0;
+exports.computeFromInterval = void 0;
+exports.isValidHumanInterval = isValidHumanInterval;
+exports.computeFromRepeatAt = computeFromRepeatAt;
 /* eslint-disable import/first */
 const luxon_1 = require("luxon");
 const date = require("date.js");
@@ -14,7 +16,6 @@ function isValidHumanInterval(value) {
     const transformedValue = humanInterval(value);
     return typeof transformedValue === 'number' && Number.isNaN(transformedValue) === false;
 }
-exports.isValidHumanInterval = isValidHumanInterval;
 /**
  * Internal method that computes the interval
  */
@@ -82,5 +83,4 @@ function computeFromRepeatAt(attrs) {
     }
     return date(attrs.repeatAt);
 }
-exports.computeFromRepeatAt = computeFromRepeatAt;
 //# sourceMappingURL=nextRunAt.js.map

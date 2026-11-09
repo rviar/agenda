@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.parsePriority = void 0;
+exports.parsePriority = parsePriority;
 const priorityMap = {
     lowest: -20,
     low: -10,
@@ -20,5 +20,4 @@ function parsePriority(priority) {
     }
     return priorityMap.normal;
 }
-exports.parsePriority = parsePriority;
 //# sourceMappingURL=priority.js.map
