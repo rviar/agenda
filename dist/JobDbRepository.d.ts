@@ -23,6 +23,11 @@ export declare class JobDbRepository {
      * Internal method to unlock jobs so that they can be re-run
      */
     unlockJobs(jobIds: ObjectId[]): Promise<void>;
+    /**
+     * Internal method to give locked but not started jobs back to the queue,
+     * in fifoMode they are inserted again because locking removed them
+     */
+    releaseJobs(jobs: JobWithId[]): Promise<void>;
     lockJob(job: JobWithId): Promise<IJobParameters | undefined>;
     getNextJobToRun(jobName: string, nextScanAt: Date, lockDeadline: Date): Promise<IJobParameters | undefined>;
     private getNextJobToRunDefaultQuery;

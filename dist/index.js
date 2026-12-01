@@ -231,6 +231,7 @@ class Agenda extends events_1.EventEmitter {
         return this.cancel({ name: { $not: { $in: definedNames } } });
     }
     define(name, processor, options) {
+        var _a;
         if (this.definitions[name]) {
             log('overwriting already defined agenda job', name);
         }
@@ -241,9 +242,70 @@ class Agenda extends events_1.EventEmitter {
             concurrency: (options === null || options === void 0 ? void 0 : options.concurrency) || this.attrs.defaultConcurrency,
             lockLimit: (options === null || options === void 0 ? void 0 : options.lockLimit) || this.attrs.defaultLockLimit,
             priority: (0, priority_1.parsePriority)(options === null || options === void 0 ? void 0 : options.priority),
-            lockLifetime: (options === null || options === void 0 ? void 0 : options.lockLifetime) || this.attrs.defaultLockLifetime
+            lockLifetime: (options === null || options === void 0 ? void 0 : options.lockLifetime) || this.attrs.defaultLockLifetime,
+            paused: (_a = options === null || options === void 0 ? void 0 : options.paused) !== null && _a !== void 0 ? _a : false
         };
         log('job [%s] defined with following options: \n%O', name, this.definitions[name]);
+    }
+    /**
+     * Changes an existing job definition while agenda is running.
+     * A paused name is not locked anymore, jobs that already run are not interrupted.
+     * Unpausing or changing limits triggers a queue scan right away.
+     * @param name name of a defined job
+     * @param update new values for paused, concurrency and/or lockLimit
+     */
+    updateDefinition(name, update) {
+        var _a;
+        const definition = this.definitions[name];
+        if (!definition) {
+            throw new Error(`job definition [${name}] does not exist`);
+        }
+        if (update.paused !== undefined) {
+            definition.paused = update.paused;
+        }
+        if (update.concurrency !== undefined) {
+            definition.concurrency = update.concurrency;
+        }
+        if (update.lockLimit !== undefined) {
+            definition.lockLimit = update.lockLimit;
+        }
+        log('job [%s] definition updated: \n%O', name, update);
+        if (!definition.paused) {
+            (_a = this.jobProcessor) === null || _a === void 0 ? void 0 : _a.process();
+        }
+    }
+    /**
+     * Changes the global limits while agenda is running and triggers a queue scan
+     * @param limits new maxConcurrency and/or totalLockLimit (the global lockLimit)
+     */
+    updateProcessingLimits(limits) {
+        if (limits.maxConcurrency !== undefined) {
+            this.attrs.maxConcurrency = limits.maxConcurrency;
+        }
+        if (limits.totalLockLimit !== undefined) {
+            this.attrs.lockLimit = limits.totalLockLimit;
+        }
+        log('Agenda.updateProcessingLimits(%O)', limits);
+        if (this.jobProcessor) {
+            this.jobProcessor.setLimits(limits);
+            this.jobProcessor.process();
+        }
+    }
+    /**
+     * Gives locked but not yet started jobs of a name back to the queue,
+     * so that other agenda instances can pick them up.
+     * Pause the name first, otherwise this instance may lock them again.
+     * @param name job name
+     * @returns number of released jobs
+     */
+    async releaseLockedJobs(name) {
+        if (!this.jobProcessor) {
+            return 0;
+        }
+        const jobs = this.jobProcessor.takeLockedNotStartedJobs(name);
+        await this.db.releaseJobs(jobs);
+        log('Agenda.releaseLockedJobs(%s) released %d jobs', name, jobs.length);
+        return jobs.length;
     }
     /**
      * Internal helper method that uses createJob to create jobs for an array of names

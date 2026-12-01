@@ -58,6 +58,23 @@ class JobDbRepository {
     async unlockJobs(jobIds) {
         await this.collection.updateMany({ _id: { $in: jobIds }, nextRunAt: { $ne: null } }, { $unset: { lockedAt: true } });
     }
+    /**
+     * Internal method to give locked but not started jobs back to the queue,
+     * in fifoMode they are inserted again because locking removed them
+     */
+    async releaseJobs(jobs) {
+        if (jobs.length === 0)
+            return;
+        if (this.agenda.attrs.fifoMode) {
+            const docs = jobs.map(job => {
+                const { lockedAt, ...doc } = job.toJson();
+                return doc;
+            });
+            await this.collection.insertMany(docs, { ordered: false });
+            return;
+        }
+        await this.unlockJobs(jobs.map(job => job.attrs._id));
+    }
     async lockJob(job) {
         if (this.agenda.attrs.fifoMode) {
             const resp = await this.collection.findOneAndDelete({ _id: job.attrs._id }, { includeResultMetadata: true });

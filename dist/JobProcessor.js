@@ -90,6 +90,39 @@ class JobProcessor {
         }
         return this.lockedJobs;
     }
+    /**
+     * Changes the global limits of this processor while it is running
+     * @param limits new maxConcurrency and/or totalLockLimit
+     */
+    setLimits(limits) {
+        if (limits.maxConcurrency !== undefined) {
+            this.maxConcurrency = limits.maxConcurrency;
+        }
+        if (limits.totalLockLimit !== undefined) {
+            this.totalLockLimit = limits.totalLockLimit;
+        }
+        log.extend('setLimits')('limits changed: maxConcurrency = %d, totalLockLimit = %d', this.maxConcurrency, this.totalLockLimit);
+    }
+    /**
+     * Removes locked but not yet started jobs of a name from the local queue
+     * and returns them, so that they can be released in the database
+     * @param name job name
+     * @returns {JobWithId[]} jobs that were removed
+     */
+    takeLockedNotStartedJobs(name) {
+        this.jobsToLock = this.jobsToLock.filter(job => job.attrs.name !== name);
+        const jobs = this.jobQueue.getQueue().filter(job => job.attrs.name === name);
+        jobs.forEach(job => {
+            this.jobQueue.remove(job);
+            const lockedJobIndex = this.lockedJobs.findIndex(j => { var _a, _b; return j === job || ((_a = j.attrs._id) === null || _a === void 0 ? void 0 : _a.toString()) === ((_b = job.attrs._id) === null || _b === void 0 ? void 0 : _b.toString()); });
+            if (lockedJobIndex !== -1) {
+                this.lockedJobs.splice(lockedJobIndex, 1);
+                this.updateStatus(name, 'locked', -1);
+            }
+        });
+        log.extend('takeLockedNotStartedJobs')('[%s] took %d jobs', name, jobs.length);
+        return jobs;
+    }
     // processJobs
     async process(extraJob) {
         // Make sure an interval has actually been set
@@ -127,6 +160,10 @@ class JobProcessor {
      */
     shouldLock(name) {
         const jobDefinition = this.agenda.definitions[name];
+        if (jobDefinition === null || jobDefinition === void 0 ? void 0 : jobDefinition.paused) {
+            log.extend('shouldLock')('job [%s] is paused: shouldLock = false', name);
+            return false;
+        }
         let shouldLock = true;
         // global lock limit
         if (this.totalLockLimit && this.lockedJobs.length >= this.totalLockLimit) {

@@ -96,6 +96,25 @@ export class JobDbRepository {
 		);
 	}
 
+	/**
+	 * Internal method to give locked but not started jobs back to the queue,
+	 * in fifoMode they are inserted again because locking removed them
+	 */
+	async releaseJobs(jobs: JobWithId[]): Promise<void> {
+		if (jobs.length === 0) return;
+
+		if (this.agenda.attrs.fifoMode) {
+			const docs = jobs.map(job => {
+				const { lockedAt, ...doc } = job.toJson();
+				return doc as IJobParameters;
+			});
+			await this.collection.insertMany(docs, { ordered: false });
+			return;
+		}
+
+		await this.unlockJobs(jobs.map(job => job.attrs._id));
+	}
+
 	async lockJob(job: JobWithId): Promise<IJobParameters | undefined> {
 		if (this.agenda.attrs.fifoMode) {
 			const resp = await this.collection.findOneAndDelete(

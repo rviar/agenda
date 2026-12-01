@@ -319,7 +319,9 @@ export class Agenda extends EventEmitter {
 	define<DATA = any>(
 		name: string,
 		processor: (agendaJob: Job<DATA>, done: (error?: Error) => void) => void,
-		options?: Partial<Pick<IJobDefinition, 'lockLimit' | 'lockLifetime' | 'concurrency'>> & {
+		options?: Partial<
+			Pick<IJobDefinition, 'lockLimit' | 'lockLifetime' | 'concurrency' | 'paused'>
+		> & {
 			priority?: JobPriority;
 		}
 	): void;
@@ -327,14 +329,18 @@ export class Agenda extends EventEmitter {
 	define<DATA = any>(
 		name: string,
 		processor: (agendaJob: Job<DATA>) => Promise<void>,
-		options?: Partial<Pick<IJobDefinition, 'lockLimit' | 'lockLifetime' | 'concurrency'>> & {
+		options?: Partial<
+			Pick<IJobDefinition, 'lockLimit' | 'lockLifetime' | 'concurrency' | 'paused'>
+		> & {
 			priority?: JobPriority;
 		}
 	): void;
 	define(
 		name: string,
 		processor: ((job: Job) => Promise<void>) | ((job: Job, done) => void),
-		options?: Partial<Pick<IJobDefinition, 'lockLimit' | 'lockLifetime' | 'concurrency'>> & {
+		options?: Partial<
+			Pick<IJobDefinition, 'lockLimit' | 'lockLifetime' | 'concurrency' | 'paused'>
+		> & {
 			priority?: JobPriority;
 		}
 	): void {
@@ -350,9 +356,79 @@ export class Agenda extends EventEmitter {
 			concurrency: options?.concurrency || this.attrs.defaultConcurrency,
 			lockLimit: options?.lockLimit || this.attrs.defaultLockLimit,
 			priority: parsePriority(options?.priority),
-			lockLifetime: options?.lockLifetime || this.attrs.defaultLockLifetime
+			lockLifetime: options?.lockLifetime || this.attrs.defaultLockLifetime,
+			paused: options?.paused ?? false
 		};
 		log('job [%s] defined with following options: \n%O', name, this.definitions[name]);
+	}
+
+	/**
+	 * Changes an existing job definition while agenda is running.
+	 * A paused name is not locked anymore, jobs that already run are not interrupted.
+	 * Unpausing or changing limits triggers a queue scan right away.
+	 * @param name name of a defined job
+	 * @param update new values for paused, concurrency and/or lockLimit
+	 */
+	updateDefinition(
+		name: string,
+		update: Partial<Pick<IJobDefinition, 'paused' | 'concurrency' | 'lockLimit'>>
+	): void {
+		const definition = this.definitions[name];
+		if (!definition) {
+			throw new Error(`job definition [${name}] does not exist`);
+		}
+
+		if (update.paused !== undefined) {
+			definition.paused = update.paused;
+		}
+		if (update.concurrency !== undefined) {
+			definition.concurrency = update.concurrency;
+		}
+		if (update.lockLimit !== undefined) {
+			definition.lockLimit = update.lockLimit;
+		}
+		log('job [%s] definition updated: \n%O', name, update);
+
+		if (!definition.paused) {
+			this.jobProcessor?.process();
+		}
+	}
+
+	/**
+	 * Changes the global limits while agenda is running and triggers a queue scan
+	 * @param limits new maxConcurrency and/or totalLockLimit (the global lockLimit)
+	 */
+	updateProcessingLimits(limits: { maxConcurrency?: number; totalLockLimit?: number }): void {
+		if (limits.maxConcurrency !== undefined) {
+			this.attrs.maxConcurrency = limits.maxConcurrency;
+		}
+		if (limits.totalLockLimit !== undefined) {
+			this.attrs.lockLimit = limits.totalLockLimit;
+		}
+		log('Agenda.updateProcessingLimits(%O)', limits);
+
+		if (this.jobProcessor) {
+			this.jobProcessor.setLimits(limits);
+			this.jobProcessor.process();
+		}
+	}
+
+	/**
+	 * Gives locked but not yet started jobs of a name back to the queue,
+	 * so that other agenda instances can pick them up.
+	 * Pause the name first, otherwise this instance may lock them again.
+	 * @param name job name
+	 * @returns number of released jobs
+	 */
+	async releaseLockedJobs(name: string): Promise<number> {
+		if (!this.jobProcessor) {
+			return 0;
+		}
+
+		const jobs = this.jobProcessor.takeLockedNotStartedJobs(name);
+		await this.db.releaseJobs(jobs);
+		log('Agenda.releaseLockedJobs(%s) released %d jobs', name, jobs.length);
+		return jobs.length;
 	}
 
 	/**

@@ -23,6 +23,21 @@ export declare class JobProcessor {
     private processInterval?;
     constructor(agenda: Agenda, maxConcurrency: number, totalLockLimit: number, processEvery: number);
     stop(): JobWithId[];
+    /**
+     * Changes the global limits of this processor while it is running
+     * @param limits new maxConcurrency and/or totalLockLimit
+     */
+    setLimits(limits: {
+        maxConcurrency?: number;
+        totalLockLimit?: number;
+    }): void;
+    /**
+     * Removes locked but not yet started jobs of a name from the local queue
+     * and returns them, so that they can be released in the database
+     * @param name job name
+     * @returns {JobWithId[]} jobs that were removed
+     */
+    takeLockedNotStartedJobs(name: string): JobWithId[];
     process(extraJob?: JobWithId): Promise<void>;
     /**
      * Returns true if a job of the specified name can be locked.

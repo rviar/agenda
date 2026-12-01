@@ -139,12 +139,36 @@ export declare class Agenda extends EventEmitter {
      * @param processor
      * @param options
      */
-    define<DATA = any>(name: string, processor: (agendaJob: Job<DATA>, done: (error?: Error) => void) => void, options?: Partial<Pick<IJobDefinition, 'lockLimit' | 'lockLifetime' | 'concurrency'>> & {
+    define<DATA = any>(name: string, processor: (agendaJob: Job<DATA>, done: (error?: Error) => void) => void, options?: Partial<Pick<IJobDefinition, 'lockLimit' | 'lockLifetime' | 'concurrency' | 'paused'>> & {
         priority?: JobPriority;
     }): void;
-    define<DATA = any>(name: string, processor: (agendaJob: Job<DATA>) => Promise<void>, options?: Partial<Pick<IJobDefinition, 'lockLimit' | 'lockLifetime' | 'concurrency'>> & {
+    define<DATA = any>(name: string, processor: (agendaJob: Job<DATA>) => Promise<void>, options?: Partial<Pick<IJobDefinition, 'lockLimit' | 'lockLifetime' | 'concurrency' | 'paused'>> & {
         priority?: JobPriority;
     }): void;
+    /**
+     * Changes an existing job definition while agenda is running.
+     * A paused name is not locked anymore, jobs that already run are not interrupted.
+     * Unpausing or changing limits triggers a queue scan right away.
+     * @param name name of a defined job
+     * @param update new values for paused, concurrency and/or lockLimit
+     */
+    updateDefinition(name: string, update: Partial<Pick<IJobDefinition, 'paused' | 'concurrency' | 'lockLimit'>>): void;
+    /**
+     * Changes the global limits while agenda is running and triggers a queue scan
+     * @param limits new maxConcurrency and/or totalLockLimit (the global lockLimit)
+     */
+    updateProcessingLimits(limits: {
+        maxConcurrency?: number;
+        totalLockLimit?: number;
+    }): void;
+    /**
+     * Gives locked but not yet started jobs of a name back to the queue,
+     * so that other agenda instances can pick them up.
+     * Pause the name first, otherwise this instance may lock them again.
+     * @param name job name
+     * @returns number of released jobs
+     */
+    releaseLockedJobs(name: string): Promise<number>;
     /**
      * Internal helper method that uses createJob to create jobs for an array of names
      * @param {Number} interval run every X interval

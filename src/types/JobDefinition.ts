@@ -9,6 +9,8 @@ export interface IJobDefinition<DATA = unknown> {
 	priority?: number;
 	/** how many jobs of this kind can run in parallel/simultanously per Agenda instance */
 	concurrency?: number;
+	/** a paused job name is not locked by this Agenda instance; running jobs are not interrupted */
+	paused?: boolean;
 
 	filePath: string | undefined;
 	fn: DefinitionProcessor<DATA, void | ((error?: Error) => void)>;
