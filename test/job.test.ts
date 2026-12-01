@@ -1625,14 +1625,12 @@ describe('Job', () => {
 		do {
 			jobStarted = await agenda.db.getJobs({ name: 'test' });
 			if (!jobStarted[0].lockedAt) {
-				delay(100);
+				await delay(100);
 			}
 			retried++;
-		} while (!jobStarted[0].lockedAt || retried > 10);
+		} while (!jobStarted[0].lockedAt && retried < 10);
 
 		expect(jobStarted[0].lockedAt).to.exist; // .equal(null);
-
-		await job.remove();
 
 		let error;
 		const completed = new Promise<void>(resolve => {
@@ -1642,11 +1640,14 @@ describe('Job', () => {
 			});
 		});
 
+		await job.remove();
+
+		// the job is due 1 second after it was scheduled, wait well past that
 		await Promise.race([
 			new Promise<void>(resolve => {
 				setTimeout(() => {
 					resolve();
-				}, 1000);
+				}, 3000);
 			}),
 			completed
 		]);
