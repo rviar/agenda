@@ -181,24 +181,77 @@ describe('pause and live limits', () => {
 				await waitFor(() => g.finished.length === 3, 2000);
 			});
 
-			it('keeps every job when parallel scans lock past the lock limit', async () => {
-				const agenda = await track(fifoMode, { processEvery: '1 second' });
-				const g = gate();
-				agenda.define('visit', g.processor, { paused: true, concurrency: 2, lockLimit: 2 });
-				agenda.define('other', async () => {}, { paused: true });
-				agenda.define('third', async () => {}, { paused: true });
-				await queueJobs(agenda, 'visit', 5);
+			it('keeps every job when parallel fills lock past the global lock limit', async () => {
+				const agenda = await track(fifoMode, { processEvery: '1 second', lockLimit: 2 });
+				const visits = gate();
+				const others = gate();
+				agenda.define('visit', visits.processor, { paused: true });
+				agenda.define('other', others.processor, { paused: true });
+				await queueJobs(agenda, 'visit', 4);
+				await queueJobs(agenda, 'other', 4);
 				await agenda.start();
 				await sleep(100);
 				agenda.updateDefinition('visit', { paused: false });
 				agenda.updateDefinition('other', { paused: false });
-				agenda.updateDefinition('third', { paused: false });
-				agenda.updateProcessingLimits({ maxConcurrency: 2 });
+				await waitFor(() => visits.started.length + others.started.length === 2);
+				await sleep(300);
+				expect((await countStored('visit')) + (await countStored('other'))).to.equal(
+					fifoMode ? 6 : 8
+				);
+				visits.release();
+				others.release();
+				await waitFor(() => visits.finished.length === 4 && others.finished.length === 4);
+			});
+
+			it('runs one queue fill per name at a time however many scans are triggered', async () => {
+				const agenda = await track(fifoMode, { processEvery: '10 seconds' });
+				const g = gate();
+				const inFlight = new Map<string, number>();
+				let maxInFlight = 0;
+				const getNextJobToRun = agenda.db.getNextJobToRun.bind(agenda.db);
+				agenda.db.getNextJobToRun = async (jobName, nextScanAt, lockDeadline) => {
+					const current = (inFlight.get(jobName) ?? 0) + 1;
+					inFlight.set(jobName, current);
+					maxInFlight = Math.max(maxInFlight, current);
+					try {
+						await sleep(20);
+						return await getNextJobToRun(jobName, nextScanAt, lockDeadline);
+					} finally {
+						inFlight.set(jobName, (inFlight.get(jobName) ?? 1) - 1);
+					}
+				};
+				agenda.define('visit', g.processor, { paused: true, concurrency: 2, lockLimit: 2 });
+				await queueJobs(agenda, 'visit', 5);
+				await agenda.start();
+				await sleep(100);
+				agenda.updateDefinition('visit', { paused: false });
+				agenda.updateDefinition('visit', { concurrency: 2 });
+				agenda.updateProcessingLimits({ maxConcurrency: 4 });
+				agenda.updateProcessingLimits({ maxConcurrency: 4 });
 				await waitFor(() => g.started.length === 2);
 				await sleep(300);
+				expect(maxInFlight).to.equal(1);
 				expect(await countStored('visit')).to.equal(fifoMode ? 3 : 5);
-				g.release();
-				await waitFor(() => g.finished.length === 5);
+			});
+
+			it('fills the queue again when a scan is requested while a fill is running', async () => {
+				const agenda = await track(fifoMode, { processEvery: '10 seconds' });
+				const g = gate();
+				const getNextJobToRun = agenda.db.getNextJobToRun.bind(agenda.db);
+				let slow = false;
+				agenda.db.getNextJobToRun = async (jobName, nextScanAt, lockDeadline) => {
+					if (slow) await sleep(200);
+					return getNextJobToRun(jobName, nextScanAt, lockDeadline);
+				};
+				agenda.define('visit', g.processor, { concurrency: 1, lockLimit: 1 });
+				await queueJobs(agenda, 'visit', 5);
+				await agenda.start();
+				await waitFor(() => g.started.length === 1);
+				slow = true;
+				agenda.updateProcessingLimits({ maxConcurrency: 20 });
+				await sleep(50);
+				agenda.updateDefinition('visit', { concurrency: 3, lockLimit: 3 });
+				await waitFor(() => g.started.length === 3, 3000);
 			});
 
 			it('lets running jobs finish when the name gets paused', async () => {

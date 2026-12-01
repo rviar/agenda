@@ -19,6 +19,7 @@ export declare class JobProcessor {
     private jobsToLock;
     private isLockingOnTheFly;
     private isJobQueueFilling;
+    private jobQueueFillingRequested;
     private isRunning;
     private processInterval?;
     constructor(agenda: Agenda, maxConcurrency: number, totalLockLimit: number, processEvery: number);
@@ -68,6 +69,7 @@ export declare class JobProcessor {
      * @returns {undefined}
      */
     private jobQueueFilling;
+    private fillJobQueue;
     /**
      * Internal method that processes any jobs in the local queue (array)
      * handledJobs keeps list of already processed jobs

@@ -89,6 +89,8 @@ export class JobProcessor {
 
 	private isJobQueueFilling = new Map<string, boolean>();
 
+	private jobQueueFillingRequested = new Set<string>();
+
 	private isRunning = true;
 
 	private processInterval?: ReturnType<typeof setInterval>;
@@ -358,8 +360,27 @@ export class JobProcessor {
 	 * @returns {undefined}
 	 */
 	private async jobQueueFilling(name: string): Promise<void> {
-		this.isJobQueueFilling.set(name, true);
+		// one fill per name at a time: parallel fills lock past the lock limit,
+		// a scan requested meanwhile makes the running fill go once more
+		if (this.isJobQueueFilling.has(name)) {
+			log.extend('jobQueueFilling')('[%s] fill already running, requesting another round', name);
+			this.jobQueueFillingRequested.add(name);
+			return;
+		}
 
+		this.isJobQueueFilling.set(name, true);
+		try {
+			do {
+				this.jobQueueFillingRequested.delete(name);
+				await this.fillJobQueue(name);
+			} while (this.isRunning && this.jobQueueFillingRequested.has(name));
+		} finally {
+			this.jobQueueFillingRequested.delete(name);
+			this.isJobQueueFilling.delete(name);
+		}
+	}
+
+	private async fillJobQueue(name: string): Promise<void> {
 		try {
 			// Don't lock because of a limit we have set (lockLimit, etc)
 			if (!this.shouldLock(name)) {
@@ -405,15 +426,13 @@ export class JobProcessor {
 				this.lockedJobs.push(job);
 
 				this.enqueueJob(job);
-				await this.jobQueueFilling(name);
+				await this.fillJobQueue(name);
 			} else {
 				log.extend('jobQueueFilling')('Cannot lock job [%s]', name);
 			}
 		} catch (error) {
 			log.extend('jobQueueFilling')('[%s] job lock failed while filling queue', name, error);
 			this.agenda.emit('error', error);
-		} finally {
-			this.isJobQueueFilling.delete(name);
 		}
 	}
 

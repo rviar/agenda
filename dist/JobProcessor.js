@@ -76,6 +76,7 @@ class JobProcessor {
         this.jobsToLock = [];
         this.isLockingOnTheFly = false;
         this.isJobQueueFilling = new Map();
+        this.jobQueueFillingRequested = new Set();
         this.isRunning = true;
         log('creating interval to call processJobs every [%dms]', processEvery);
         this.processInterval = setInterval(() => this.process(), processEvery);
@@ -270,7 +271,26 @@ class JobProcessor {
      * @returns {undefined}
      */
     async jobQueueFilling(name) {
+        // one fill per name at a time: parallel fills lock past the lock limit,
+        // a scan requested meanwhile makes the running fill go once more
+        if (this.isJobQueueFilling.has(name)) {
+            log.extend('jobQueueFilling')('[%s] fill already running, requesting another round', name);
+            this.jobQueueFillingRequested.add(name);
+            return;
+        }
         this.isJobQueueFilling.set(name, true);
+        try {
+            do {
+                this.jobQueueFillingRequested.delete(name);
+                await this.fillJobQueue(name);
+            } while (this.isRunning && this.jobQueueFillingRequested.has(name));
+        }
+        finally {
+            this.jobQueueFillingRequested.delete(name);
+            this.isJobQueueFilling.delete(name);
+        }
+    }
+    async fillJobQueue(name) {
         try {
             // Don't lock because of a limit we have set (lockLimit, etc)
             if (!this.shouldLock(name)) {
@@ -301,7 +321,7 @@ class JobProcessor {
                 this.updateStatus(name, 'locked', +1);
                 this.lockedJobs.push(job);
                 this.enqueueJob(job);
-                await this.jobQueueFilling(name);
+                await this.fillJobQueue(name);
             }
             else {
                 log.extend('jobQueueFilling')('Cannot lock job [%s]', name);
@@ -310,9 +330,6 @@ class JobProcessor {
         catch (error) {
             log.extend('jobQueueFilling')('[%s] job lock failed while filling queue', name, error);
             this.agenda.emit('error', error);
-        }
-        finally {
-            this.isJobQueueFilling.delete(name);
         }
     }
     /**
