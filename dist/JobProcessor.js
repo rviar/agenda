@@ -231,7 +231,7 @@ class JobProcessor {
                     // Before en-queing job make sure we haven't exceed our lock limits
                     if (!this.shouldLock(jobToEnqueue.attrs.name)) {
                         log.extend('lockOnTheFly')('lock limit reached while job was locked in database. Releasing lock on [%s]', jobToEnqueue.attrs.name);
-                        this.agenda.db.unlockJob(jobToEnqueue);
+                        await this.agenda.db.unlockJob(jobToEnqueue);
                         this.jobsToLock = [];
                         return;
                     }
@@ -294,7 +294,7 @@ class JobProcessor {
                 // Before en-queing job make sure we haven't exceed our lock limits
                 if (!this.shouldLock(name)) {
                     log.extend('jobQueueFilling')('lock limit reached before job was returned. Releasing lock on [%s]', name);
-                    this.agenda.db.unlockJob(job);
+                    await this.agenda.db.unlockJob(job);
                     return;
                 }
                 log.extend('jobQueueFilling')('[%s:%s] job locked while filling queue', name, job.attrs._id);

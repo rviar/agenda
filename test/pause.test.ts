@@ -181,6 +181,26 @@ describe('pause and live limits', () => {
 				await waitFor(() => g.finished.length === 3, 2000);
 			});
 
+			it('keeps every job when parallel scans lock past the lock limit', async () => {
+				const agenda = await track(fifoMode, { processEvery: '1 second' });
+				const g = gate();
+				agenda.define('visit', g.processor, { paused: true, concurrency: 2, lockLimit: 2 });
+				agenda.define('other', async () => {}, { paused: true });
+				agenda.define('third', async () => {}, { paused: true });
+				await queueJobs(agenda, 'visit', 5);
+				await agenda.start();
+				await sleep(100);
+				agenda.updateDefinition('visit', { paused: false });
+				agenda.updateDefinition('other', { paused: false });
+				agenda.updateDefinition('third', { paused: false });
+				agenda.updateProcessingLimits({ maxConcurrency: 2 });
+				await waitFor(() => g.started.length === 2);
+				await sleep(300);
+				expect(await countStored('visit')).to.equal(fifoMode ? 3 : 5);
+				g.release();
+				await waitFor(() => g.finished.length === 5);
+			});
+
 			it('lets running jobs finish when the name gets paused', async () => {
 				const agenda = await track(fifoMode);
 				const g = gate();

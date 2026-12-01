@@ -78,7 +78,11 @@ export class JobDbRepository {
 	}
 
 	async unlockJob(job: Job): Promise<void> {
-		if (this.agenda.attrs.fifoMode) return;
+		// in fifoMode locking removed the job, so it has to be inserted again or it is lost
+		if (this.agenda.attrs.fifoMode) {
+			await this.releaseJobs([job as JobWithId]);
+			return;
+		}
 		// only unlock jobs which are not currently processed (nextRunAT is not null)
 		await this.collection.updateOne(
 			{ _id: job.attrs._id, nextRunAt: { $ne: null } },

@@ -301,7 +301,7 @@ export class JobProcessor {
 							'lock limit reached while job was locked in database. Releasing lock on [%s]',
 							jobToEnqueue.attrs.name
 						);
-						this.agenda.db.unlockJob(jobToEnqueue);
+						await this.agenda.db.unlockJob(jobToEnqueue);
 
 						this.jobsToLock = [];
 						return;
@@ -392,7 +392,7 @@ export class JobProcessor {
 						'lock limit reached before job was returned. Releasing lock on [%s]',
 						name
 					);
-					this.agenda.db.unlockJob(job);
+					await this.agenda.db.unlockJob(job);
 					return;
 				}
 
